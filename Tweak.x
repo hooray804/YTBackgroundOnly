@@ -5,6 +5,10 @@
 #import <string.h>
 #import <math.h>
 
+#define TWEAK_VERSION 1.0.0
+#define STRINGIFY(x) #x
+#define TOSTRING(x) STRINGIFY(x)
+
 static NSString * const kBGPStateKey = @"BGPToggleStatus";
 static NSString * const kBGPHideDIKey = @"BGPHideDIToggleStatus";
 static NSString * const kBGPNormalSliderKey = @"BGPNormalSliderThicknessPercent";
@@ -23,6 +27,8 @@ static const void * const kBGPModifiedDotKey = &kBGPModifiedDotKey;
 static const void * const kBGPWasFullscreenKey = &kBGPWasFullscreenKey;
 static const void * const kBGPCachedKindKey = &kBGPCachedKindKey;
 static const void * const kBGPRelayoutPendingKey = &kBGPRelayoutPendingKey;
+static const void * const kBGPVersionCellKey = &kBGPVersionCellKey;
+static const void * const kBGPOriginalFontKey = &kBGPOriginalFontKey;
 
 static BOOL gBGPState = NO;
 static BOOL gHideDIState = NO;
@@ -208,6 +214,9 @@ static void applyScrubberCircleScaleIfNeeded(UIView *scrubberCircle, CGFloat sca
 @interface YTSettingsSectionItemManager : NSObject
 - (void)buildCustomBGPSection:(id)entry;
 - (id)parentResponder;
+@end
+
+@interface YTSettingsCell : UITableViewCell
 @end
 
 @interface YTPlayerViewController : UIViewController
@@ -1083,6 +1092,50 @@ static id buildThicknessPickerItem(NSString *title,
 }
 %end
 
+%hook YTSettingsCell
+- (void)prepareForReuse {
+    %orig;
+    if (objc_getAssociatedObject(self, kBGPVersionCellKey)) {
+        self.userInteractionEnabled = YES;
+        UIFont *origFont = objc_getAssociatedObject(self, kBGPOriginalFontKey);
+        if (origFont) {
+            UILabel *titleLabel = safeGetObjectIvar(self, "_titleLabel");
+            if (titleLabel) {
+                titleLabel.font = origFont;
+            }
+            objc_setAssociatedObject(self, kBGPOriginalFontKey, nil, OBJC_ASSOCIATION_ASSIGN);
+        }
+        objc_setAssociatedObject(self, kBGPVersionCellKey, nil, OBJC_ASSOCIATION_ASSIGN);
+    }
+}
+
+- (void)layoutSubviews {
+    %orig;
+    UILabel *titleLabel = safeGetObjectIvar(self, "_titleLabel");
+    if (!titleLabel) {
+        for (UIView *subview in self.contentView.subviews) {
+            if ([subview isKindOfClass:[UILabel class]]) {
+                UILabel *label = (UILabel *)subview;
+                if ([label.text hasPrefix:@"YTBackgroundOnly v"]) {
+                    titleLabel = label;
+                    break;
+                }
+            }
+        }
+    }
+    if (titleLabel && [titleLabel.text hasPrefix:@"YTBackgroundOnly v"]) {
+        if (!objc_getAssociatedObject(self, kBGPVersionCellKey)) {
+            objc_setAssociatedObject(self, kBGPVersionCellKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (titleLabel.font) {
+                objc_setAssociatedObject(self, kBGPOriginalFontKey, titleLabel.font, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+        }
+        self.userInteractionEnabled = NO;
+        titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightLight];
+    }
+}
+%end
+
 %hook YTSettingsSectionItemManager
 %new
 - (void)buildCustomBGPSection:(id)entry {
@@ -1126,6 +1179,14 @@ static id buildThicknessPickerItem(NSString *title,
     [uiItems addObject:buildThicknessPickerItem(loadText(@"T3"), loadText(@"D3"), compactPresets, kBGPNormalSliderKey, &gNormalSliderPercent, &gHasModifiedNormal, self, targetDelegate)];
     [uiItems addObject:buildThicknessPickerItem(loadText(@"T4"), loadText(@"D4"), fullscreenPresets, kBGPFullscreenSliderKey, &gFullscreenSliderPercent, NULL, self, targetDelegate)];
     [uiItems addObject:buildThicknessPickerItem(loadText(@"T5"), loadText(@"D5"), compactPresets, kBGPShortsSliderKey, &gShortsSliderPercent, NULL, self, targetDelegate)];
+
+    NSString *versionString = [NSString stringWithFormat:@"YTBackgroundOnly v%s", TOSTRING(TWEAK_VERSION)];
+    id versionFooter = [%c(YTSettingsSectionItem) itemWithTitle:versionString
+        titleDescription:nil
+        accessibilityIdentifier:nil
+        detailTextBlock:nil
+        selectBlock:^BOOL (id cell, NSUInteger arg1) { return NO; }];
+    [uiItems addObject:versionFooter];
 
     YTIIcon *iConfig = [%c(YTIIcon) new];
     if ([iConfig respondsToSelector:@selector(setIconType:)]) {
