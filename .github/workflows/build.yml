@@ -9,7 +9,7 @@ on:
       tag_name:
         description: 'Release Tag Version'
         required: true
-        default: 'v3.3.0'
+        default: 'v3.3.1'
 
 jobs:
   build:
