@@ -5,7 +5,7 @@
 #import <string.h>
 #import <math.h>
 
-#define TWEAK_VERSION 3.3.0
+#define TWEAK_VERSION 3.3.1
 #define STRINGIFY(x) #x
 #define TOSTRING(x) STRINGIFY(x)
 
@@ -27,8 +27,6 @@ static const void * const kBGPModifiedDotKey = &kBGPModifiedDotKey;
 static const void * const kBGPWasFullscreenKey = &kBGPWasFullscreenKey;
 static const void * const kBGPCachedKindKey = &kBGPCachedKindKey;
 static const void * const kBGPRelayoutPendingKey = &kBGPRelayoutPendingKey;
-static const void * const kBGPVersionCellKey = &kBGPVersionCellKey;
-static const void * const kBGPOriginalFontKey = &kBGPOriginalFontKey;
 
 static BOOL gBGPState = NO;
 static BOOL gHideDIState = NO;
@@ -214,9 +212,6 @@ static void applyScrubberCircleScaleIfNeeded(UIView *scrubberCircle, CGFloat sca
 @interface YTSettingsSectionItemManager : NSObject
 - (void)buildCustomBGPSection:(id)entry;
 - (id)parentResponder;
-@end
-
-@interface YTSettingsCell : UITableViewCell
 @end
 
 @interface YTPlayerViewController : UIViewController
@@ -1089,50 +1084,6 @@ static id buildThicknessPickerItem(NSString *title,
         return modArr.copy;
     }
     return baseArr;
-}
-%end
-
-%hook YTSettingsCell
-- (void)prepareForReuse {
-    %orig;
-    if (objc_getAssociatedObject(self, kBGPVersionCellKey)) {
-        self.userInteractionEnabled = YES;
-        UIFont *origFont = objc_getAssociatedObject(self, kBGPOriginalFontKey);
-        if (origFont) {
-            UILabel *titleLabel = safeGetObjectIvar(self, "_titleLabel");
-            if (titleLabel) {
-                titleLabel.font = origFont;
-            }
-            objc_setAssociatedObject(self, kBGPOriginalFontKey, nil, OBJC_ASSOCIATION_ASSIGN);
-        }
-        objc_setAssociatedObject(self, kBGPVersionCellKey, nil, OBJC_ASSOCIATION_ASSIGN);
-    }
-}
-
-- (void)layoutSubviews {
-    %orig;
-    UILabel *titleLabel = safeGetObjectIvar(self, "_titleLabel");
-    if (!titleLabel) {
-        for (UIView *subview in self.contentView.subviews) {
-            if ([subview isKindOfClass:[UILabel class]]) {
-                UILabel *label = (UILabel *)subview;
-                if ([label.text hasPrefix:@"YTBackgroundOnly v"]) {
-                    titleLabel = label;
-                    break;
-                }
-            }
-        }
-    }
-    if (titleLabel && [titleLabel.text hasPrefix:@"YTBackgroundOnly v"]) {
-        if (!objc_getAssociatedObject(self, kBGPVersionCellKey)) {
-            objc_setAssociatedObject(self, kBGPVersionCellKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            if (titleLabel.font) {
-                objc_setAssociatedObject(self, kBGPOriginalFontKey, titleLabel.font, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            }
-        }
-        self.userInteractionEnabled = NO;
-        titleLabel.font = [UIFont systemFontOfSize:13.0 weight:UIFontWeightLight];
-    }
 }
 %end
 
